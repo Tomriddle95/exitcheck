@@ -20,7 +20,7 @@ Requires Node.js ≥ 18. **Zero npm dependencies** — nothing to install.
 
 ```bash
 git clone <this-repo>
-cd long-tail-exitcheck
+cd exitcheck
 npm start            # web UI at http://localhost:4173
                      # deep link a token: http://localhost:4173/?mint=<mint>
 ```
