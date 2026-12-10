@@ -57,8 +57,8 @@ never silently skipped.
 ## Links (fill in before submitting)
 
 - Live demo: TODO (deploy or record; local run is `npm start`)
-- GitHub repo: TODO (public)
-- Demo video: TODO (≤3 min, script below)
+- GitHub repo: https://github.com/Tomriddle95/exitcheck
+- Demo video: https://youtu.be/XPgDHnOLf7I
 
 ## Demo video script (≤3 minutes)
 
