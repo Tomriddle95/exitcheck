@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExitCheck — Can you actually get out?</title>
+<style>
+  :root{--bg:#0b0e14;--card:#141a24;--line:#232c3d;--text:#e6edf3;--muted:#8b98a9;--good:#3fb68b;--warn:#e3b341;--bad:#f26d6d;--accent:#7ee0c3}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:30px;margin:0} h1 span{color:var(--accent)} .sub{color:var(--muted);margin:6px 0 22px}
+  .search{display:flex;gap:8px;flex-wrap:wrap} input{flex:1;min-width:260px;background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:12px 14px;font-size:15px}
+  button{background:var(--accent);color:#06231a;border:0;border-radius:10px;padding:12px 20px;font-weight:700;cursor:pointer}
+  .examples{margin:12px 0 4px;color:var(--muted);font-size:14px} .examples a{color:var(--accent);cursor:pointer;text-decoration:none;margin-right:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+  .verdict{font-size:19px;font-weight:650} .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .flag{margin-top:8px;color:var(--muted)} .flag b{color:var(--text)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:14px}
+  .stat{background:#0f141d;border:1px solid var(--line);border-radius:10px;padding:12px} .stat .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em} .stat .v{font-size:18px;font-weight:650;margin-top:2px}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px} th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)} th{color:var(--muted);font-weight:600}
+  h2{font-size:17px;margin:0 0 4px} .small{color:var(--muted);font-size:13px} .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+  .err{color:var(--bad)} footer{margin-top:34px;color:var(--muted);font-size:13px}
+  .results div{padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer} .results div:hover{background:#0f141d}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Exit<span>Check</span></h1>
+  <p class="sub">Before you buy, or while you hold: <b>can you actually get out of this Solana token, and what will it cost?</b>
+  Exit-liquidity simulation from CoinGecko onchain data, cross-checked against Solana RPC. Not another rug score.</p>
+
+  <div class="search">
+    <input id="q" placeholder="Paste a Solana mint address, or search by name / symbol (e.g. bonk)">
+    <button id="go">Check exit</button>
+  </div>
+  <div class="examples">Examples:
+    <a data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</a>
+    <a data-mint="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">WIF</a>
+    <a data-mint="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP</a>
+  </div>
+  <div id="out"></div>
+
+  <footer>Data by CoinGecko (onchain API; keyless mode uses the public GeckoTerminal API) · Solana RPC cross-check ·
+  Exit figures are constant-product approximations, not quotes · Not financial advice.</footer>
+</div>
+<script>
+const $=s=>document.querySelector(s), out=$('#out');
+const usd=v=>v===null||v===undefined?'not returned by API':v>=1?'$'+v.toLocaleString('en-US',{maximumFractionDigits:2}):'$'+v.toPrecision(4);
+const pct=(v,d=2)=>v===null||v===undefined?'not returned by API':v.toFixed(d)+'%';
+const num=v=>v===null||v===undefined?'not returned by API':Number(v).toLocaleString('en-US');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MINT=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+async function check(mint){
+  out.innerHTML='<div class="card">Fetching CoinGecko onchain data + Solana RPC…</div>';
+  try{
+    const r=await fetch('/api/check?mint='+encodeURIComponent(mint));
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    render(d);
+  }catch(e){ out.innerHTML='<div class="card err">'+esc(e.message)+'</div>'; }
+}
+async function search(q){
+  out.innerHTML='<div class="card">Searching Solana pools…</div>';
+  try{
+    const r=await fetch('/api/search?q='+encodeURIComponent(q));
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    if(!d.results.length){ out.innerHTML='<div class="card">No Solana pools found for that query.</div>'; return; }
+    out.innerHTML='<div class="card"><h2>Pick a token</h2><div class="results">'+
+      d.results.map(x=>`<div data-mint="${esc(x.mint)}"><b>${esc(x.poolName)}</b> · reserve ${usd(x.reserveUsd)} · ${esc(x.dex||'')}<br><span class="mono">${esc(x.mint)}</span></div>`).join('')+
+      `</div><p class="small">Source: ${esc(d.source)}</p></div>`;
+    out.querySelectorAll('[data-mint]').forEach(el=>el.onclick=()=>check(el.dataset.mint));
+  }catch(e){ out.innerHTML='<div class="card err">'+esc(e.message)+'</div>'; }
+}
+function render(r){
+  const t=r.token,s=r.security;
+  const exits=r.exits.map(e=>`<tr><td>${usd(e.sellUsd)}</td><td>${usd(e.receivedUsd)}</td><td>${pct(e.impactPct)}</td><td>${pct(e.quoteReserveDrainedPct)}</td><td>${pct(e.sellAsPctOfPoolReserve)}</td></tr>`).join('');
+  const flags=r.verdict.flags.map(f=>`<div class="flag">[${esc(f.level)}] ${esc(f.text)}</div>`).join('');
+  const disc=r.discrepancies.map(d=>`<div class="flag"><b>Discrepancy:</b> ${esc(d)}</div>`).join('');
+  const pools=r.pools.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.dex||'—')}</td><td>${usd(p.reserveUsd)}</td><td>${usd(p.volume24hUsd)}</td><td>${pct(p.priceChange24hPct,1)}</td></tr>`).join('');
+  const evidence=r.evidence.map(e=>`<tr><td>${esc(e.label)}</td><td>${e.value===null||e.value===undefined?'not returned by API':esc(typeof e.value==='number'?e.value.toLocaleString('en-US',{maximumFractionDigits:6}):e.value)}</td><td class="mono">${esc(e.endpoint)}</td><td class="small">${esc(e.fetchedAt)}</td></tr>`).join('');
+  const onchain=r.onchain.error?`<div class="flag">Solana RPC cross-check unavailable: ${esc(r.onchain.error)}</div>`
+    :`<div class="flag">On-chain: mint authority <b>${esc(r.onchain.mintAuthority??'revoked (null)')}</b> · freeze authority <b>${esc(r.onchain.freezeAuthority??'revoked (null)')}</b> · supply <b>${num(Math.round(r.onchain.supplyUi))}</b> · slot ${num(r.onchain.slot)}</div>`;
+  out.innerHTML=`
+  <div class="card">
+    <div class="verdict ${esc(r.verdict.level)}">${esc(t.name??'Unknown')} (${esc(t.symbol??'?')}): ${esc(r.verdict.headline)}</div>
+    ${flags}${disc}
+    <p class="small">Mint <span class="mono">${esc(r.mint)}</span><br>Source: ${esc(r.dataSource)} · fetched ${esc(r.fetchedAt)}</p>
+    <div class="grid">
+      <div class="stat"><div class="k">Price</div><div class="v">${usd(t.priceUsd)}</div></div>
+      <div class="stat"><div class="k">Market cap</div><div class="v">${usd(t.marketCapUsd)}</div></div>
+      <div class="stat"><div class="k">Total pool reserve</div><div class="v">${usd(t.totalReserveUsd)}</div></div>
+      <div class="stat"><div class="k">Top pool reserve</div><div class="v">${usd(r.topPool?.reserveUsd)}</div></div>
+      <div class="stat"><div class="k">24h volume</div><div class="v">${usd(t.volume24hUsd)}</div></div>
+      <div class="stat"><div class="k">Drawdown from 24h high</div><div class="v">${pct(r.drawdown?.drawdownFromHighPct,1)}</div></div>
+      <div class="stat"><div class="k">GT score</div><div class="v">${s.gtScore===null?'not returned by API':s.gtScore.toFixed(1)+' / 100'}</div></div>
+      <div class="stat"><div class="k">Holders</div><div class="v">${num(s.holdersCount)}</div></div>
+      <div class="stat"><div class="k">Top-10 holders</div><div class="v">${pct(s.holderDistribution?Number(s.holderDistribution.top_10):null,1)}</div></div>
+      <div class="stat"><div class="k">Honeypot</div><div class="v">${esc(s.isHoneypot??'not returned by API')}</div></div>
+    </div>
+    ${onchain}
+  </div>
+  <div class="card"><h2>Exit simulator</h2>
+    <p class="small">Constant-product approximation against the top pool (${esc(r.topPool?.name||'—')} on ${esc(r.topPool?.dex||'—')}). Assumes a balanced pool; concentrated-liquidity tick structure, swap fees and router splitting are excluded, so treat this as a planning floor, not a quote.</p>
+    <table><tr><th>You sell</th><th>You receive ≈</th><th>Price impact</th><th>Quote reserve drained</th><th>Sell vs pool reserve</th></tr>${exits}</table>
+  </div>
+  <div class="card"><h2>Pools</h2>
+    <table><tr><th>Pool</th><th>DEX</th><th>Reserve</th><th>24h volume</th><th>24h change</th></tr>${pools}</table>
+  </div>
+  <div class="card"><h2>Evidence</h2>
+    <p class="small">Every figure with the endpoint it came from. Missing fields are shown as “not returned by API”, never invented.</p>
+    <table><tr><th>Figure</th><th>Value</th><th>Endpoint</th><th>Fetched</th></tr>${evidence}</table>
+    <p class="small">${r.assumptions.map(esc).join('<br>')}</p>
+  </div>`;
+}
+function go(){ const q=$('#q').value.trim(); if(!q) return; MINT.test(q)?check(q):search(q); }
+$('#go').onclick=go;
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+document.querySelectorAll('.examples a').forEach(a=>a.onclick=()=>{$('#q').value=a.dataset.mint;check(a.dataset.mint);});
+const params=new URLSearchParams(location.search);
+const initial=params.get('mint')||params.get('q');
+if(initial){ $('#q').value=initial; MINT.test(initial)?check(initial):search(initial); }
+</script>
+</body>
+</html>
