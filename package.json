@@ -1,0 +1,15 @@
+{
+  "name": "exitcheck",
+  "version": "1.0.0",
+  "description": "Solana token exit-liquidity agent: can you actually get out, and what will it cost? CoinGecko onchain data cross-checked against Solana RPC.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node cli.js",
+    "watch": "node cli.js watch",
+    "watch:once": "node cli.js watch --once"
+  },
+  "license": "MIT"
+}
